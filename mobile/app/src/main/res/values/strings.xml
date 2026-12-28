@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">İşler</string>
+    <string name="new_task">Yeni iş</string>
+    <string name="voice_task">Sesle iş ekle</string>
+    <string name="no_tasks">Bekleyen iş yok</string>
+</resources>

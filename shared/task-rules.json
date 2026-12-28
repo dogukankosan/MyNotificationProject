@@ -1,0 +1,18 @@
+{
+  "now": 1800000000000,
+  "cases": [
+    { "name": "trims text", "title": "  Diski değiştir ", "note": " sunucu ", "expect": { "title": "Diski değiştir", "note": "sunucu", "completedAt": null } },
+    { "name": "blank note becomes null", "title": "a", "note": "   ", "expect": { "title": "a", "note": null, "completedAt": null } },
+    { "name": "blank title", "title": "   ", "expect": null },
+    { "name": "longest title", "title": "x", "titleRepeat": 300, "expect": { "titleLength": 300, "note": null, "completedAt": null } },
+    { "name": "title too long", "title": "x", "titleRepeat": 301, "expect": null },
+    { "name": "note too long", "title": "a", "note": "x", "noteRepeat": 4001, "expect": null },
+    { "name": "done without completion time uses updatedAt", "title": "a", "status": 1, "expect": { "title": "a", "note": null, "completedAt": 1800000000000 } },
+    { "name": "done keeps completion time", "title": "a", "status": 1, "completedAt": 1799999999000, "expect": { "title": "a", "note": null, "completedAt": 1799999999000 } },
+    { "name": "pending drops completion time", "title": "a", "completedAt": 1799999999000, "expect": { "title": "a", "note": null, "completedAt": null } },
+    { "name": "reminder in the past is allowed", "title": "a", "remindAt": 1700000000000, "expect": { "title": "a", "note": null, "completedAt": null } },
+    { "name": "reminder out of range", "title": "a", "remindAt": 5, "expect": null },
+    { "name": "edited within clock skew", "title": "a", "updatedAt": 1800086400000, "expect": { "title": "a", "note": null, "completedAt": null } },
+    { "name": "edited in the far future", "title": "a", "updatedAt": 1800086400001, "expect": null }
+  ]
+}
