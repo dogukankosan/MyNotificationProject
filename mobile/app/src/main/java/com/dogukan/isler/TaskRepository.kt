@@ -87,11 +87,11 @@ class AttachmentFiles(private val context: Context) {
         val name = runCatching {
             resolver.query(source, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        }.getOrNull() ?: "dosya"
+        }.getOrNull() ?: "Dosya"
         val id = UUID.randomUUID().toString()
         val target = file(id)
         try {
-            (resolver.openInputStream(source) ?: throw IOException("Dosya açılamadı")).use { input ->
+            (resolver.openInputStream(source) ?: throw FileRejected("$name açılamadı")).use { input ->
                 target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
@@ -99,15 +99,16 @@ class AttachmentFiles(private val context: Context) {
                         val read = input.read(buffer)
                         if (read < 0) break
                         total += read
-                        if (total > MAX_ATTACHMENT_BYTES) throw IOException("$name 25 MB'tan büyük")
+                        if (total > MAX_ATTACHMENT_BYTES) throw FileRejected("$name 25 MB'tan büyük")
                         output.write(buffer, 0, read)
                     }
-                    if (total == 0L) throw IOException("$name boş")
+                    if (total == 0L) throw FileRejected("$name boş")
                 }
             }
         } catch (e: Exception) {
             target.delete()
-            throw if (e is IOException) e else IOException("$name eklenemedi", e)
+            // System errors come in English, so the user gets this text instead.
+            throw if (e is FileRejected) e else FileRejected("$name eklenemedi. Dosyaya erişilemiyor ya da telefonda yer kalmadı.", e)
         }
         draft(id, name, resolver.getType(source))
     }
@@ -121,3 +122,6 @@ class AttachmentFiles(private val context: Context) {
         root.listFiles()?.filter { it.name !in known && it.lastModified() < limit }?.forEach { it.delete() }
     }
 }
+
+/** The message is shown to the user. */
+class FileRejected(message: String, cause: Throwable? = null) : IOException(message, cause)

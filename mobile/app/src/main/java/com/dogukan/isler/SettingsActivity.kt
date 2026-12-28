@@ -197,7 +197,7 @@ class SettingsActivity : BaseActivity() {
                     } catch (e: ApiException) {
                         message = "Kaydedilmedi: ${e.message}"
                     } catch (e: IOException) {
-                        message = if (e is UnexpectedResponse) "Kaydedilmedi: ${e.message}" else "Kaydedilmedi, sunucuya ulaşılamadı: ${e.message}"
+                        message = if (e is UnexpectedResponse) "Kaydedilmedi: ${e.message}" else "Kaydedilmedi, sunucuya ulaşılamadı. Adresi ve interneti kontrol et."
                     } finally {
                         busy = false
                     }

@@ -19,8 +19,8 @@ android {
         applicationId = "com.dogukan.isler"
         minSdk = 31
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // phones, emulator
     }
     signingConfigs {
