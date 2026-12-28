@@ -70,6 +70,37 @@ CREATE TABLE dbo.Setting
     Value varbinary(500) NOT NULL
 );
 GO
+-- Failed API requests. Never holds titles, notes, file names or keys.
+IF OBJECT_ID(N'dbo.ErrorLog') IS NULL
+CREATE TABLE dbo.ErrorLog
+(
+    Id         bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_ErrorLog PRIMARY KEY CLUSTERED,
+    AtUtc      datetime2(3)   NOT NULL,
+    StatusCode smallint       NOT NULL,
+    Method     varchar(10)    NOT NULL,
+    Path       nvarchar(200)  NOT NULL,
+    DurationMs int            NOT NULL,
+    RemoteIp   varchar(45)    NULL,
+    Message    nvarchar(1000) NULL,
+    Exception  nvarchar(max)  NULL,
+    INDEX IX_ErrorLog_AtUtc NONCLUSTERED (AtUtc)
+);
+GO
+-- Adds a batch and removes entries older than 30 days.
+CREATE OR ALTER PROCEDURE dbo.usp_ErrorLog_Write @Json nvarchar(max)
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+    INSERT dbo.ErrorLog (AtUtc, StatusCode, Method, Path, DurationMs, RemoteIp, Message, Exception)
+    SELECT AtUtc, StatusCode, Method, Path, DurationMs, RemoteIp, Message, Exception
+    FROM OPENJSON(@Json) WITH
+    (
+        AtUtc datetime2(3), StatusCode smallint, Method varchar(10), Path nvarchar(200), DurationMs int,
+        RemoteIp varchar(45), Message nvarchar(1000), Exception nvarchar(max)
+    );
+    DELETE TOP (1000) FROM dbo.ErrorLog WHERE AtUtc < DATEADD(DAY, -30, SYSUTCDATETIME());
+END
+GO
 -- Last write wins on UpdatedAtUtc. Re-sending the same batch is a no-op.
 CREATE OR ALTER PROCEDURE dbo.usp_Task_Upsert @Json nvarchar(max)
 AS

@@ -40,6 +40,9 @@ services.AddSingleton(sp =>
     options.RootPath = Path.GetFullPath(options.RootPath, sp.GetRequiredService<IHostEnvironment>().ContentRootPath);
     return options;
 });
+services.AddSingleton<IErrorLogRepository, ErrorLogRepository>();
+services.AddSingleton<ErrorLog>();
+services.AddHostedService(sp => sp.GetRequiredService<ErrorLog>());
 services.AddSingleton<AttachmentService>();
 services.AddSingleton<SyncService>();
 services.AddSingleton<ApiKeyService>();
@@ -75,6 +78,8 @@ if (args is ["create-key", ..])
 }
 
 app.UseForwardedHeaders();
+var errorLog = app.Services.GetRequiredService<ErrorLog>();
+app.Use(next => context => errorLog.InvokeAsync(context, next));
 app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.Use((context, next) =>

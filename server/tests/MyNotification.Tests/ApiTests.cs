@@ -6,7 +6,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 using MyNotification.Business;
 
 namespace MyNotification.Tests;
@@ -165,6 +167,69 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         ];
         foreach (var task in invalid)
             Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/sync", new SyncRequest(0, [task], null))).StatusCode);
+    }
+
+    private sealed class BrokenRepository : ISyncRepository
+    {
+        public Task UpsertTasksAsync(IReadOnlyList<TaskDto> tasks, CancellationToken ct) => throw new InvalidOperationException("broken-on-purpose");
+        public Task<SyncResponse> PullAsync(long cursor, int pageSize, CancellationToken ct) => throw new InvalidOperationException("broken-on-purpose");
+    }
+
+    /// <summary>All log rows as text; waits because they are written in the background.</summary>
+    private async Task<string> LogAsync(string expected)
+    {
+        for (var i = 0; ; i++)
+        {
+            var bytes = await fixture.ReadBytesAsync("SELECT CONVERT(varbinary(max), ISNULL((SELECT * FROM dbo.ErrorLog FOR JSON PATH), N''))");
+            var text = Encoding.Unicode.GetString(bytes);
+            if (text.Contains(expected) || i == 50) return text;
+            await Task.Delay(100);
+        }
+    }
+
+    [Fact]
+    public async Task Server_errors_are_logged_with_details_the_client_does_not_get()
+    {
+        using var other = fixture.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<ISyncRepository, BrokenRepository>()));
+        using var client = other.CreateClient();
+        client.DefaultRequestHeaders.Authorization = _client.DefaultRequestHeaders.Authorization;
+        var response = await client.PostAsJsonAsync("/api/sync", new SyncRequest(0, [NewTask("cok-gizli-baslik")], null));
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.DoesNotContain("broken-on-purpose", await response.Content.ReadAsStringAsync());
+
+        var log = await LogAsync("broken-on-purpose");
+        Assert.Contains("BrokenRepository", log);
+        Assert.Contains("\"StatusCode\":500", log);
+        Assert.DoesNotContain("cok-gizli-baslik", log);
+    }
+
+    [Fact]
+    public async Task Refused_requests_are_logged_without_private_data()
+    {
+        var id = Guid.NewGuid();
+        var upload = await _client.PutAsync($"/api/attachments/{id}?taskId={Guid.NewGuid()}&fileName=gizli-dosya.pdf&createdAt={Now}", new ByteArrayContent([1, 2, 3]));
+        Assert.Equal(HttpStatusCode.Conflict, upload.StatusCode);
+        using var stranger = fixture.CreateClient();
+        await stranger.GetAsync("/api/no-key-here");
+        stranger.DefaultRequestHeaders.Authorization = new("Bearer", "wrong-key-value");
+        await stranger.GetAsync("/api/wrong-key-here");
+
+        var log = await LogAsync("wrong-key-here");
+        Assert.Contains(id.ToString(), log);
+        foreach (var hidden in new[] { "gizli-dosya", "wrong-key-value", "no-key-here" }) Assert.DoesNotContain(hidden, log);
+    }
+
+    [Fact]
+    public async Task Unreachable_database_gives_a_readable_503()
+    {
+        using var other = fixture.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", fixture.ConnectionString + "_missing;Connect Timeout=2"));
+        using var client = other.CreateClient();
+        for (var i = 0; i < 2; i++)
+        {
+            var response = await client.GetAsync("/health");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Contains("Veritaban", await response.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]

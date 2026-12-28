@@ -110,3 +110,13 @@ public sealed class ApiKeyRepository(Db db) : IApiKeyRepository
             "INSERT dbo.ApiKey (Name, KeyHash) SELECT @name, @keyHash WHERE NOT EXISTS (SELECT 1 FROM dbo.ApiKey WITH (UPDLOCK, SERIALIZABLE) WHERE KeyHash = @keyHash)", new { name, keyHash }, cancellationToken: ct));
     }
 }
+
+public sealed class ErrorLogRepository(Db db) : IErrorLogRepository
+{
+    public async Task WriteAsync(IReadOnlyList<ErrorLogEntry> entries, CancellationToken ct)
+    {
+        await using var connection = db.Create();
+        await connection.ExecuteAsync(new CommandDefinition("dbo.usp_ErrorLog_Write",
+            new { Json = JsonSerializer.Serialize(entries) }, commandType: CommandType.StoredProcedure, cancellationToken: ct));
+    }
+}

@@ -59,6 +59,15 @@ Uyumluluk kuralları: API'de var olan alanlar kaldırılmaz, yalnızca yeni alan
 
 Anahtarı iptal etmek için: `UPDATE dbo.ApiKey SET RevokedAtUtc = SYSUTCDATETIME()`, sonra yenisi için `04_create_api_key.sql`.
 
+## Hata kayıtları
+
+API'nin reddettiği ve hata verdiği istekler `dbo.ErrorLog` tablosuna yazılır. Başlık, not, dosya adı ve anahtar yazılmaz;
+30 günden eski kayıtlar yeni kayıt geldikçe silinir. Veritabanına ulaşılamıyorsa sebep `/health` sayfasında görünür.
+
+```sql
+SELECT TOP (100) * FROM dbo.ErrorLog ORDER BY Id DESC;
+```
+
 ## Geliştirme
 
 ```powershell

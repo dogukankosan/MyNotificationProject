@@ -16,6 +16,14 @@ public interface IAttachmentRepository
     Task MarkDeletedAsync(IReadOnlyList<Guid> ids, CancellationToken ct);
 }
 
+public sealed record ErrorLogEntry(
+    DateTime AtUtc, int StatusCode, string Method, string Path, int DurationMs, string? RemoteIp, string? Message, string? Exception);
+
+public interface IErrorLogRepository
+{
+    Task WriteAsync(IReadOnlyList<ErrorLogEntry> entries, CancellationToken ct);
+}
+
 public interface IApiKeyRepository
 {
     Task<bool> IsActiveAsync(byte[] keyHash, CancellationToken ct);
