@@ -3,6 +3,20 @@
 Tek kişilik, internetsiz de çalışan iş takip ve hatırlatma uygulaması.
 Android (Kotlin, Compose, SQLCipher) + .NET 10 API + SQL Server 2025. Arayüz yalnızca Türkçe.
 
+![Bekleyen işler, hızlı giriş ve koyu tema](docs/ekran-goruntuleri.png)
+
+## Özellikler
+
+- **Hızlı giriş:** "Yarın 14:30 markete uğra" yazınca saati kendisi bulur. Sesle de yazılabilir.
+- **Hatırlatma:** Ekran kilitliyken de alarm çalar, ertelenebilir.
+- **İnternetsiz çalışma:** Kayıtlar telefonda durur, bağlantı gelince sunucuyla eşitlenir.
+- **Ekler:** Fotoğraf çekme, galeriden veya dosyalardan ekleme (en fazla 25 MB).
+- **Paylaşım ve widget:** Başka uygulamalardan metin veya dosya paylaşarak iş eklenir, ana ekrana widget konur.
+- **Arama ve listeler:** Bekleyen, geciken ve biten işler; Türkçe harflere duyarsız arama.
+- **Güvenlik:** 4 haneli uygulama şifresi, telefonda ve sunucuda şifreli kayıt.
+- **Uygulama içi güncelleme:** Yeni sürüm kendi sunucundan iner, kayıtlar korunur.
+- **Tema:** Açık, koyu veya sistem.
+
 | Klasör | İçerik |
 |---|---|
 | `mobile/` | Android uygulaması |
