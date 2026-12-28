@@ -10,7 +10,9 @@ import kotlinx.coroutines.launch
 class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings by lazy { Settings(this) }
-    val dao by lazy { EncryptedDatabase.open(this, settings).tasks() }
+    private val database by lazy { EncryptedDatabase.open(this, settings) }
+    val dao by lazy { database.tasks() }
+    val lock by lazy { AppLock { database.pins() } }
     val files by lazy { AttachmentFiles(this) }
     val reminders by lazy { Reminders(this, dao) }
     val repository by lazy { TaskRepository(this, dao, files, reminders) }
@@ -21,6 +23,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         reminders.createChannels()
+        registerActivityLifecycleCallbacks(lock)
         SyncWorker.schedulePeriodic(this)
         SyncWorker.enqueue(this)
         scope.launch {

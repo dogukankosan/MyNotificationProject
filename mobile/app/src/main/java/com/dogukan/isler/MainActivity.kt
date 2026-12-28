@@ -72,7 +72,7 @@ class MainActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33 && savedInstanceState == null) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        setContent { AppTheme { Main() } }
+        setContent { AppTheme { Protected { Main() } } }
     }
 
     override fun onStart() {

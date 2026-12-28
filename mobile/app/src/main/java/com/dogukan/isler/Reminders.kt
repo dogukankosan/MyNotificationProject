@@ -26,21 +26,24 @@ class Reminders(private val context: Context, private val dao: TaskDao) {
     private val mutex = Mutex()
 
     fun createChannels() {
-        fun channel(id: String, name: String, sound: Int, usage: Int) =
+        fun channel(id: String, name: String, sound: String, usage: Int) =
             NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(
-                    Uri.parse("android.resource://${context.packageName}/$sound"),
+                    // By name: numeric resource ids can change in the next version.
+                    Uri.parse("android.resource://${context.packageName}/raw/$sound"),
                     AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
                 )
                 enableVibration(true)
-                vibrationPattern = longArrayOf(0, 300, 150, 300, 150, 500)
+                vibrationPattern = longArrayOf(0, 120, 180, 120)
                 enableLights(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
+        // Android never changes the sound of an existing channel, so the old loud ones are replaced.
+        for (old in listOf("reminder", "alarm")) notifications.deleteNotificationChannel(old)
         notifications.createNotificationChannels(
             listOf(
-                channel(REMINDER, "Hatırlatmalar", R.raw.reminder, AudioAttributes.USAGE_NOTIFICATION),
-                channel(ALARM, "Önemli işler (alarm)", R.raw.alarm, AudioAttributes.USAGE_ALARM),
+                channel(REMINDER, "Hatırlatmalar", "soft_reminder", AudioAttributes.USAGE_NOTIFICATION),
+                channel(ALARM, "Önemli işler (alarm)", "soft_alarm", AudioAttributes.USAGE_ALARM),
             )
         )
     }
@@ -106,8 +109,8 @@ class Reminders(private val context: Context, private val dao: TaskDao) {
     )
 
     companion object {
-        const val REMINDER = "reminder"
-        const val ALARM = "alarm"
+        const val REMINDER = "reminder-soft"
+        const val ALARM = "alarm-soft"
         const val ACTION_FIRE = "fire"
         const val ACTION_DONE = "done"
         const val ACTION_SNOOZE_10 = "snooze10"

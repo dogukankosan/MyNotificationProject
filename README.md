@@ -52,6 +52,8 @@ Uyumluluk kuralları: API'de var olan alanlar kaldırılmaz, yalnızca yeni alan
 - Başlık, not ve dosya adları ile ekler sunucuda AES-256-GCM ile şifrelidir; anahtar yalnızca API ayarındadır.
   Tarihler, durum ve dosya boyutu, indeks ve senkron için açık tutulur.
 - Telefonda veritabanı SQLCipher ile şifrelidir, anahtarı Android Keystore korur.
+- Uygulama 4 haneli şifreyle açılır (ilk şifre `1234`, Ayarlar'dan değiştirilir). Şifrenin yalnızca tuzlu PBKDF2 özeti telefondaki
+  şifreli veritabanında durur; 5 yanlış denemeden sonra bekleme süresi başlar. Yeni iş ekleme ve çalan alarm şifre istemez.
 - API her istekte 256 bit anahtar ister; veritabanında yalnızca özeti durur. IP başına istek sınırı vardır.
 - Uygulama internet adreslerinde yalnızca `https` kabul eder.
 

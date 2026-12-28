@@ -85,7 +85,12 @@ class EditorActivity : BaseActivity() {
         val restored = savedInstanceState?.getBundle("form")
         form = EditorForm(intent.getStringExtra(Reminders.EXTRA_ID))
         if (restored != null) form.restore(restored)
-        setContent { AppTheme { Editor(form, isNewScreen = restored == null || !form.loaded) } }
+        setContent {
+            AppTheme {
+                // Adding a task shows nothing already saved, so quick entry, the widget and sharing stay fast.
+                Protected(required = form.taskId != null) { Editor(form, isNewScreen = restored == null || !form.loaded) }
+            }
+        }
     }
 
     // The camera can push this app out of memory, so everything typed so far must survive that.

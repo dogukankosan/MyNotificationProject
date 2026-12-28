@@ -61,9 +61,18 @@ public sealed partial class DatabaseSetup(Db db, Encryption encryption, IApiKeyR
             if (options.AutoSchema)
             {
                 // IIS can run the old and new process side by side during a restart.
-                await connection.ExecuteAsync("EXEC sp_getapplock @Resource = N'MyNotification.Schema', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 60000");
-                foreach (var batch in BatchSeparator().Split(ReadScript()).Where(b => !string.IsNullOrWhiteSpace(b)))
-                    await connection.ExecuteAsync(batch, commandTimeout: 300);
+                await connection.ExecuteAsync("EXEC sp_getapplock @Resource = N'MyNotification.Schema', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 60000", commandTimeout: 90);
+                try
+                {
+                    foreach (var batch in BatchSeparator().Split(ReadScript()).Where(b => !string.IsNullOrWhiteSpace(b)))
+                        await connection.ExecuteAsync(batch, commandTimeout: 300);
+                }
+                finally
+                {
+                    // A pooled connection keeps session locks after Dispose, which would block the next process.
+                    if (connection.State == System.Data.ConnectionState.Open)
+                        await connection.ExecuteAsync("EXEC sp_releaseapplock @Resource = N'MyNotification.Schema', @LockOwner = 'Session'");
+                }
             }
             await CheckEncryptionKeyAsync(connection);
         }

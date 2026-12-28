@@ -1,5 +1,6 @@
 package com.dogukan.isler
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -136,7 +137,33 @@ interface TaskDao {
     suspend fun markAllNotUploaded()
 }
 
-@Database(entities = [Task::class, Attachment::class], version = 1, exportSchema = true)
+/** The app PIN. Only a salted hash is stored, inside the encrypted database. */
+@Entity(tableName = "pin")
+class Pin(
+    @PrimaryKey val id: Int = 1,
+    val salt: ByteArray,
+    val hash: ByteArray,
+    val isDefault: Boolean,
+    /** Wrong attempts since the last correct one. */
+    val failures: Int = 0,
+)
+
+@Dao
+interface PinDao {
+    @Query("SELECT * FROM pin WHERE id = 1")
+    suspend fun find(): Pin?
+
+    @Upsert suspend fun save(pin: Pin)
+
+    @Query("UPDATE pin SET failures = :failures WHERE id = 1")
+    suspend fun setFailures(failures: Int)
+}
+
+@Database(
+    entities = [Task::class, Attachment::class, Pin::class], version = 2, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun tasks(): TaskDao
+    abstract fun pins(): PinDao
 }

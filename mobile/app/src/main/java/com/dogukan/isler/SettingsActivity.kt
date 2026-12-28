@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +56,7 @@ class SettingsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppTheme { Screen() } }
+        setContent { AppTheme { Protected { Screen() } } }
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +68,8 @@ class SettingsActivity : BaseActivity() {
             Server()
             HorizontalDivider()
             Appearance()
+            HorizontalDivider()
+            PinSettings()
             HorizontalDivider()
             Permissions()
             val widgets = getSystemService(AppWidgetManager::class.java)
@@ -94,6 +97,45 @@ class SettingsActivity : BaseActivity() {
             }
         }
     }
+
+    @Composable
+    private fun PinSettings() {
+        val scope = rememberCoroutineScope()
+        var current by remember { mutableStateOf("") }
+        var new by remember { mutableStateOf("") }
+        var repeat by remember { mutableStateOf("") }
+        var message by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { if (app.lock.isDefault()) message = "Şifre hâlâ 1234. Kendine özel bir şifre belirle." }
+
+        Text("Uygulama şifresi", style = MaterialTheme.typography.titleMedium)
+        PinField("Şimdiki şifre", current) { current = it }
+        PinField("Yeni şifre (4 rakam)", new) { new = it }
+        PinField("Yeni şifre tekrar", repeat) { repeat = it }
+        Button({
+            when {
+                !PinRules.isValid(new) -> message = "Yeni şifre 4 rakam olmalı"
+                new != repeat -> message = "Yeni şifreler aynı değil"
+                else -> scope.launch {
+                    busy = true
+                    message = if (app.lock.change(current, new)) {
+                        new = ""
+                        repeat = ""
+                        "Şifre değiştirildi"
+                    } else app.lock.failureText()
+                    current = ""
+                    busy = false
+                }
+            }
+        }, enabled = !busy) { Text("Şifreyi değiştir") }
+        if (message.isNotEmpty()) Text(message)
+    }
+
+    @Composable
+    private fun PinField(label: String, value: String, onChange: (String) -> Unit) = OutlinedTextField(
+        value, { onChange(it.filter { c -> c in '0'..'9' }.take(PinRules.LENGTH)) }, Modifier.fillMaxWidth(), label = { Text(label) },
+        singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+    )
 
     @Composable
     private fun Update() {

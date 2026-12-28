@@ -20,6 +20,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly string _files = Directory.CreateTempSubdirectory("mynotification-tests").FullName;
     private readonly string _encryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     public string FilesPath => _files;
+    public string ConnectionString => $"{SqlServer}Database={_database}";
     public HttpClient Client { get; private set; } = null!;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -164,6 +165,17 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         ];
         foreach (var task in invalid)
             Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/sync", new SyncRequest(0, [task], null))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Startup_releases_the_schema_lock()
+    {
+        // Its own connection pool, like a second process during an IIS restart.
+        using var other = fixture.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", fixture.ConnectionString + ";Application Name=second"));
+        using var client = other.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        var free = await fixture.ReadBytesAsync("SELECT CONVERT(binary(1), APPLOCK_TEST('public', 'MyNotification.Schema', 'Exclusive', 'Session'))");
+        Assert.Equal(1, free[0]);
     }
 
     [Fact]
