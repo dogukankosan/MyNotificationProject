@@ -54,7 +54,10 @@ fun pickDateTime(context: Context, initial: Long?, onPicked: (Long) -> Unit) {
         TimePickerDialog(context, { _, hour, minute ->
             onPicked(LocalDateTime.of(year, month + 1, day, hour, minute).toMillis())
         }, start.hour, start.minute, DateFormat.is24HourFormat(context)).show()
-    }, start.year, start.monthValue - 1, start.dayOfMonth).show()
+    }, start.year, start.monthValue - 1, start.dayOfMonth).apply {
+        datePicker.minDate = System.currentTimeMillis()
+        datePicker.maxDate = LocalDateTime.now().plusYears(20).toMillis()
+    }.show()
 }
 
 @Composable

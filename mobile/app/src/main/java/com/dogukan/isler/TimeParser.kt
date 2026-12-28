@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.MonthDay
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
@@ -26,6 +27,8 @@ object TimeParser {
         "persembe" to DayOfWeek.THURSDAY, "cumartesi" to DayOfWeek.SATURDAY, "cuma" to DayOfWeek.FRIDAY, "pazar" to DayOfWeek.SUNDAY,
     )
 
+    private val months = listOf("ocak", "subat", "mart", "nisan", "mayis", "haziran", "temmuz", "agustos", "eylul", "ekim", "kasim", "aralik")
+
     private const val START = "(?<![a-z0-9])(?<!\\d[.,:])"
     private const val END = "(?![a-z0-9])(?:\\s+(?:falan|filan|gibi)(?![a-z0-9]))?"
     private const val AFTER = "(?:'?(?:ya|ye|a|e))?(?:\\s+(?:sonraya|sonra|icinde|icerisinde))?(?!\\s+once)"
@@ -36,8 +39,9 @@ object TimeParser {
     private val hours = Regex("$START$count\\s*(?:saat|sa)(?:\\s+(\\d{1,2})\\s*(?:dk|dakika|dakka))?$AFTER$END")
     private val minutes = Regex("$START$count\\s*(?:dk|dakika|dakka)$AFTER$END")
     private val days = Regex("$START$count\\s*(gun|hafta)\\s+(?:sonraya|sonra|icinde)$END")
+    private val calendar = Regex("$START(\\d{1,2})\\s+(${months.joinToString("|")})(?:'?(?:da|de|ta|te|a|e|ya|ye))?$END")
     private val day = Regex("$START(?:(bugun)|(yarin)a?|(obur\\s+gun)e?|(haftaya\\s+)?(${weekdays.keys.joinToString("|")})(?:\\s+gunu|'?(?:ya|ye|a|e))?|(haftaya))$END")
-    private val part = Regex("$START(ogleden\\s+sonra|oglen|ogleyin|oglene|ogle|sabahleyin|sabaha|sabah|aksamustu|aksama|aksam|gece)" +
+    private val part = Regex("$START(ogleden\\s+sonra|oglen|ogleyin|oglene|ogle|sabahleyin|sabaha|sabah|aksam\\s*ustu|aksama|aksam|gece)" +
         "(?:\\s+(?:saat\\s+)?(\\d{1,2})(?:[:.](\\d{2})|(\\s+bucuk))?$AT(?!\\s*(?:dk|dakika|saat|gun|[.,:]?\\d)))?$END")
     private val clock = Regex("$START(?:saat\\s+)?(\\d{1,2})[:.](\\d{2})$AT(?![.:]?\\d)(?!\\s*(?:tl|lira|gb|tb|mb|kg|cm|mm|euro|dolar|usd)(?![a-z]))$END")
     private val hour = Regex("$START(?:saat\\s+(\\d{1,2}|$words)(\\s+bucuk)?$AT|(\\d{1,2})'?(?:de|da|te|ta)|(\\d{1,2}|$words)\\s+bucuk(?:ta|a))$END")
@@ -48,7 +52,15 @@ object TimeParser {
         minutesFromNow(folded)?.let { (total, range) -> return Result(now.plusMinutes(total), strip(text, listOf(range))) }
 
         val used = mutableListOf<IntRange>()
-        val dayMatch = day.find(folded)
+        val countMatch = days.find(folded)
+        val calendarMatch = calendar.find(folded)
+        val fixedDate = when {
+            countMatch != null -> now.toLocalDate().plusDays((amount(countMatch) * if (countMatch.groupValues[3] == "gun") 1 else 7).toLong())
+            calendarMatch != null -> calendarDate(calendarMatch, now.toLocalDate()) ?: return Result(null, text.trim())
+            else -> null
+        }
+        (countMatch ?: calendarMatch)?.let { used += it.range }
+        val dayMatch = if (fixedDate == null) day.find(folded) else null
         val partMatch = part.find(folded)
         var time: LocalTime? = null
         var ambiguous = false // "9'da" may mean 09:00 or 21:00
@@ -89,10 +101,16 @@ object TimeParser {
                 m.groupValues[1].startsWith("ogleden") -> LocalTime.of(14, 0)
                 m.groupValues[1].startsWith("ogle") -> NOON
                 m.groupValues[1].startsWith("sabah") -> MORNING
-                m.groupValues[1] == "aksamustu" -> LocalTime.of(17, 0)
+                m.groupValues[1].endsWith("ustu") -> LocalTime.of(17, 0)
                 m.groupValues[1] == "gece" -> LocalTime.of(22, 0)
                 else -> EVENING
             }
+        }
+
+        if (fixedDate != null) {
+            // "2 gün sonra" without a time means the same time of day.
+            val at = time?.let(fixedDate::atTime) ?: if (countMatch != null) now.toLocalTime().let(fixedDate::atTime) else fixedDate.atTime(MORNING)
+            return if (at.isAfter(now)) Result(at, strip(text, used)) else Result(null, text.trim())
         }
 
         val isToday = dayMatch != null && dayMatch.groupValues[1].isNotEmpty()
@@ -128,17 +146,21 @@ object TimeParser {
         return date.atTime(time)
     }
 
+    /** This year's date, or next year's if it has passed. Null for a day that does not exist. */
+    private fun calendarDate(match: MatchResult, today: LocalDate): LocalDate? = runCatching {
+        val date = MonthDay.of(months.indexOf(match.groupValues[2]) + 1, match.groupValues[1].toInt())
+        date.atYear(if (date.atYear(today.year).isBefore(today)) today.year + 1 else today.year)
+    }.getOrNull()
+
     private fun minutesFromNow(folded: String): Pair<Long, IntRange>? {
         val h = hours.find(folded)
         val m = minutes.find(folded)
-        val d = days.find(folded)
         val total = when {
-            d != null -> amount(d) * if (d.groupValues[3] == "gun") 1440 else 10080
             h != null -> amount(h) * 60 + (h.groupValues[3].toIntOrNull() ?: 0)
             m != null -> amount(m)
             else -> return null
         }
-        return total.toLong().takeIf { it > 0 }?.let { it to (d ?: h ?: m)!!.range }
+        return total.toLong().takeIf { it > 0 }?.let { it to (h ?: m)!!.range }
     }
 
     private fun amount(match: MatchResult): Double {
@@ -154,7 +176,7 @@ object TimeParser {
     }
 
     /** Lower-cases and removes Turkish accents one char at a time, so match positions stay valid in the original text. */
-    private fun fold(text: String) = buildString(text.length) {
+    fun fold(text: String) = buildString(text.length) {
         for (c in text) append(
             when (c) {
                 'I', 'İ', 'ı', 'î' -> 'i'

@@ -94,6 +94,8 @@ BEGIN
     );
 
     BEGIN TRANSACTION;
+    -- One writer at a time: overlapping range locks from parallel batches would deadlock.
+    EXEC sys.sp_getapplock @Resource = N'MyNotification.Write', @LockMode = 'Exclusive';
 
     UPDATE t
     SET Title = i.Title, Note = i.Note, Status = i.Status, IsImportant = i.IsImportant,
@@ -150,18 +152,26 @@ CREATE OR ALTER PROCEDURE dbo.usp_Attachment_Insert
 AS
 BEGIN
     SET NOCOUNT, XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    -- One writer at a time: overlapping range locks from parallel batches would deadlock.
+    EXEC sys.sp_getapplock @Resource = N'MyNotification.Write', @LockMode = 'Exclusive';
     INSERT dbo.Attachment (Id, TaskId, FileName, ContentType, SizeBytes, CreatedAtUtc)
     SELECT @Id, @TaskId, @FileName, @ContentType, @SizeBytes, @CreatedAtUtc
     WHERE NOT EXISTS (SELECT 1 FROM dbo.Attachment WITH (UPDLOCK, SERIALIZABLE) WHERE Id = @Id);
+    COMMIT;
 END
 GO
 CREATE OR ALTER PROCEDURE dbo.usp_Attachment_Delete @Json nvarchar(max)
 AS
 BEGIN
     SET NOCOUNT, XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    -- One writer at a time: overlapping range locks from parallel batches would deadlock.
+    EXEC sys.sp_getapplock @Resource = N'MyNotification.Write', @LockMode = 'Exclusive';
     UPDATE a SET IsDeleted = 1
     FROM dbo.Attachment AS a
     JOIN OPENJSON(@Json) WITH (Id uniqueidentifier '$') AS j ON j.Id = a.Id
     WHERE a.IsDeleted = 0;
+    COMMIT;
 END
 GO

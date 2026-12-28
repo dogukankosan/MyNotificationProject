@@ -42,15 +42,19 @@ data class Attachment(
     val uploaded: Boolean = false,
 )
 
+/** SQLite's LIKE only ignores case for a-z, so "işler" would not find "İŞLER"; this also matches text typed without accents. */
+fun List<Task>.search(text: String): List<Task> {
+    val wanted = TimeParser.fold(text.trim())
+    return if (wanted.isEmpty()) this else filter { wanted in TimeParser.fold(it.title) || it.note != null && wanted in TimeParser.fold(it.note) }
+}
+
 @Dao
 interface TaskDao {
-    @Query("""SELECT * FROM task WHERE done = 0 AND deleted = 0 AND (title LIKE '%' || :search || '%' OR note LIKE '%' || :search || '%')
-        ORDER BY remindAt IS NULL, remindAt, createdAt DESC""")
-    fun pending(search: String): Flow<List<Task>>
+    @Query("SELECT * FROM task WHERE done = 0 AND deleted = 0 ORDER BY remindAt IS NULL, remindAt, createdAt DESC")
+    fun pending(): Flow<List<Task>>
 
-    @Query("""SELECT * FROM task WHERE done = 1 AND deleted = 0 AND (title LIKE '%' || :search || '%' OR note LIKE '%' || :search || '%')
-        ORDER BY completedAt DESC LIMIT 5000""")
-    fun completed(search: String): Flow<List<Task>>
+    @Query("SELECT * FROM task WHERE done = 1 AND deleted = 0 ORDER BY completedAt DESC LIMIT 5000")
+    fun completed(): Flow<List<Task>>
 
     @Query("SELECT * FROM task WHERE done = 0 AND deleted = 0 ORDER BY remindAt IS NULL, remindAt, createdAt DESC LIMIT 25")
     suspend fun forWidget(): List<Task>

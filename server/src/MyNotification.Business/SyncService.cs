@@ -13,6 +13,7 @@ public sealed class SyncService(ISyncRepository repository, AttachmentService at
         {
             if (tasks.Count > MaxTasksPerRequest)
                 throw new ValidationException($"Tek istekte en fazla {MaxTasksPerRequest} iş gönderilebilir.");
+            if (tasks.Contains(null!)) throw new ValidationException("Boş iş kaydı gönderildi.");
             var normalized = tasks.Select(t => TaskRules.Normalize(t, clock.GetUtcNow().ToUnixTimeMilliseconds())).ToList();
             if (normalized.DistinctBy(t => t.Id).Count() != normalized.Count)
                 throw new ValidationException("Aynı iş istekte iki kez var.");

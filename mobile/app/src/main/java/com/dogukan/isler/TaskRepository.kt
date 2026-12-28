@@ -19,13 +19,15 @@ class TaskRepository(
     suspend fun create(title: String, note: String?, remindAt: Long?, important: Boolean, attachments: List<Attachment>) {
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
-        dao.upsert(TaskRules.normalize(Task(id, fit(title), note, important = important, remindAt = remindAt, createdAt = now, updatedAt = now), now))
+        val (fitTitle, fitNote) = TaskRules.fit(title, note)
+        dao.upsert(TaskRules.normalize(Task(id, fitTitle, fitNote, important = important, remindAt = remindAt, createdAt = now, updatedAt = now), now))
         attachments.forEach { dao.upsertAttachment(it.copy(taskId = id)) }
         changed()
     }
 
     suspend fun edit(id: String, title: String, note: String?, remindAt: Long?, important: Boolean, added: List<Attachment>, removed: List<String>) {
-        update(id) { it.copy(title = fit(title), note = note, remindAt = remindAt, important = important) }
+        val (fitTitle, fitNote) = TaskRules.fit(title, note)
+        update(id) { it.copy(title = fitTitle, note = fitNote, remindAt = remindAt, important = important) }
         added.forEach { dao.upsertAttachment(it.copy(taskId = id)) }
         removed.forEach { removeAttachment(it) }
         changed()
@@ -68,8 +70,6 @@ class TaskRepository(
         SyncWorker.enqueue(context)
     }
 
-    /** Long shared text (a WhatsApp message) is cut instead of being refused. */
-    private fun fit(title: String) = title.trim().take(TaskRules.MAX_TITLE)
 }
 
 class AttachmentFiles(private val context: Context) {

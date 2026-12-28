@@ -88,8 +88,10 @@ class MainActivity : BaseActivity() {
         val snackbar = remember { SnackbarHostState() }
         var tab by rememberSaveable { mutableIntStateOf(0) }
         var search by rememberSaveable { mutableStateOf("") }
-        val pending by remember(search) { app.dao.pending(search.trim()) }.collectAsStateWithLifecycle(null)
-        val completed by remember(search) { app.dao.completed(search.trim()) }.collectAsStateWithLifecycle(null)
+        val allPending by remember { app.dao.pending() }.collectAsStateWithLifecycle(null)
+        val allCompleted by remember { app.dao.completed() }.collectAsStateWithLifecycle(null)
+        val pending = remember(allPending, search) { allPending?.search(search) }
+        val completed = remember(allCompleted, search) { allCompleted?.search(search) }
         val withFiles by remember { app.dao.tasksWithAttachments() }.collectAsStateWithLifecycle(emptyList())
         val waiting by remember { app.dao.dirtyCount() }.collectAsStateWithLifecycle(0)
         val status by app.settings.status.collectAsStateWithLifecycle()

@@ -27,6 +27,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", $"{SqlServer}Database={_database}");
         builder.UseSetting("Attachments:RootPath", _files);
         builder.UseSetting("Attachments:MaxBytes", "200000");
+        builder.UseSetting("Security:RequestsPerMinute", "100000");
         builder.UseSetting("Encryption:Key", _encryptionKey);
         builder.UseSetting("Security:ApiKeyHash", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(ConfiguredKey))));
     }
@@ -163,6 +164,45 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         ];
         foreach (var task in invalid)
             Assert.Equal(HttpStatusCode.BadRequest, (await _client.PostAsJsonAsync("/api/sync", new SyncRequest(0, [task], null))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Too_many_requests_are_refused()
+    {
+        using var other = fixture.WithWebHostBuilder(b => b.UseSetting("Security:RequestsPerMinute", "3"));
+        using var client = other.CreateClient();
+        for (var i = 0; i < 3; i++) Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/ping")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.GetAsync("/api/ping")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Reader_misses_nothing_while_others_write()
+    {
+        var sent = Enumerable.Range(0, 60).Select(w => Enumerable.Range(0, 20).Select(i => NewTask($"{w}-{i}")).ToArray()).ToArray();
+        var seen = new HashSet<Guid>();
+        var writers = Task.WhenAll(sent.Select(batch => Task.Run(() => SyncAsync(long.MaxValue / 2, batch))));
+        long cursor = 0;
+        while (true)
+        {
+            var finished = writers.IsCompleted;
+            var page = await SyncAsync(cursor);
+            seen.UnionWith(page.Tasks.Select(t => t.Id));
+            cursor = page.Cursor;
+            if (finished && !page.HasMore) break;
+        }
+        await writers;
+        Assert.Empty(sent.SelectMany(b => b).Select(t => t.Id).Except(seen));
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{\"cursor\":0,\"tasks\":[null]}")]
+    [InlineData("{\"cursor\":0,\"tasks\":[{\"id\":\"x\"}]}")]
+    [InlineData("{\"cursor\":-1}")]
+    public async Task Broken_request_is_a_400_not_a_500(string json)
+    {
+        var response = await _client.PostAsync("/api/sync", new StringContent(json, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     private Task<HttpResponseMessage> UploadAsync(Guid id, Guid taskId, byte[] bytes, string name) =>

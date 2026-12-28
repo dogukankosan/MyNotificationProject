@@ -60,4 +60,25 @@ class TimeParserTest {
     }
 
     @Test fun keepsTextWhenNothingElseIsLeft() = check("15 dk", "2026-12-28T10:15", "15 dk")
+
+    @Test fun relativeDaysKeepTheClockTime() {
+        check("2 gün sonra 9'da disk değiştir", "2026-12-30T09:00", "Disk değiştir")
+        check("iki gün sonra sabah ara", "2026-12-30T09:00", "Ara")
+        check("1 hafta sonra 14:30 toplantı", "2027-01-04T14:30", "Toplantı")
+    }
+
+    @Test fun calendarDates() {
+        check("15 ocak 14:00 toplantı", "2027-01-15T14:00", "Toplantı")
+        check("30 Aralık'ta fatura kes", "2026-12-30T09:00", "Fatura kes")
+        check("3 mart akşam 8'de yemek", "2027-03-03T20:00", "Yemek")
+        check("31 şubat rapor", null, "31 şubat rapor")
+    }
+
+    @Test fun more() {
+        check("yarın 3'te Ali", "2026-12-29T15:00", "Ali")
+        check("5 dakika sonra yazıcıya bak", "2026-12-28T10:05", "Yazıcıya bak")
+        check("akşam üstü ara", "2026-12-28T17:00", "Ara")
+        check("saat 11'de servis", "2026-12-28T11:00", "Servis")
+        check("gece 12'de yedek", "2026-12-29T00:00", "Yedek")
+    }
 }

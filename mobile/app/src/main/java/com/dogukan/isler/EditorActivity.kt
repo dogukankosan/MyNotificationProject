@@ -85,7 +85,7 @@ class EditorActivity : BaseActivity() {
         val restored = savedInstanceState?.getBundle("form")
         form = EditorForm(intent.getStringExtra(Reminders.EXTRA_ID))
         if (restored != null) form.restore(restored)
-        setContent { AppTheme { Editor(form, isNewScreen = restored == null) } }
+        setContent { AppTheme { Editor(form, isNewScreen = restored == null || !form.loaded) } }
     }
 
     // The camera can push this app out of memory, so everything typed so far must survive that.
@@ -108,10 +108,15 @@ class EditorActivity : BaseActivity() {
         var showNote by rememberSaveable { mutableStateOf(false) }
 
         fun import(uris: List<Uri>) = scope.launch {
-            for (uri in uris) try {
-                form.added += app.files.import(uri)
-            } catch (e: IOException) {
-                toast(e.message ?: "Dosya eklenemedi")
+            form.importing++
+            try {
+                for (uri in uris) try {
+                    form.added += app.files.import(uri)
+                } catch (e: IOException) {
+                    toast(e.message ?: "Dosya eklenemedi")
+                }
+            } finally {
+                form.importing--
             }
         }
 
@@ -150,6 +155,7 @@ class EditorActivity : BaseActivity() {
                         IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
                     else listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
                     import(shared)
+                    form.loaded = true
                     if (intent.action == ACTION_VOICE) { startVoice(); return@LaunchedEffect }
                 }
             }
@@ -157,6 +163,8 @@ class EditorActivity : BaseActivity() {
         }
 
         fun save() {
+            // Closing now would drop a file that is still being copied.
+            if (form.importing > 0) { toast("Dosya ekleniyor, biraz bekle"); return }
             val (title, remindAt) = form.result() ?: run { toast("Ne yapılacak? Bir şey yaz"); return }
             form.saved = true
             val added = form.added
@@ -247,7 +255,7 @@ class EditorActivity : BaseActivity() {
                             }
                             TextButton({ finishWith { app.repository.setDone(it, !form.done) } }) { Text(if (form.done) "Geri al" else "Tamamla") }
                         }
-                        Button({ save() }, Modifier.weight(1f)) { Text("Kaydet") }
+                        Button({ save() }, Modifier.weight(1f), enabled = form.importing == 0) { Text(if (form.importing > 0) "Dosya ekleniyor…" else "Kaydet") }
                     }
                 }
             }
@@ -312,6 +320,8 @@ class EditorForm(val taskId: String?) {
     var existing by mutableStateOf(listOf<Attachment>())
     var added by mutableStateOf(listOf<Attachment>())
     var removed by mutableStateOf(listOf<String>())
+    var importing by mutableStateOf(0)
+    var loaded = false
     var saved = false
 
     fun load(task: Task, attachments: List<Attachment>) {
@@ -320,6 +330,7 @@ class EditorForm(val taskId: String?) {
         important = task.important
         done = task.done
         existing = attachments
+        loaded = true
         if (task.remindAt != null) pick(task.remindAt) else choice = Choice.NONE
     }
 
@@ -347,14 +358,14 @@ class EditorForm(val taskId: String?) {
     }
 
     fun save() = Bundle().apply {
-        putString("text", text); putString("note", note); putBoolean("important", important); putBoolean("done", done)
+        putBoolean("loaded", loaded); putString("text", text); putString("note", note); putBoolean("important", important); putBoolean("done", done)
         putString("choice", choice.name); putLong("pickedAt", pickedAt)
         putStringArrayList("removed", ArrayList(removed))
         putAttachments("existing", existing); putAttachments("added", added)
     }
 
     fun restore(b: Bundle) {
-        text = b.getString("text").orEmpty(); note = b.getString("note").orEmpty()
+        loaded = b.getBoolean("loaded"); text = b.getString("text").orEmpty(); note = b.getString("note").orEmpty()
         important = b.getBoolean("important"); done = b.getBoolean("done")
         choice = Choice.valueOf(b.getString("choice")!!); pickedAt = b.getLong("pickedAt")
         removed = b.getStringArrayList("removed").orEmpty()

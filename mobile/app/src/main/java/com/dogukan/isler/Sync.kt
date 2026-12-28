@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -51,15 +52,20 @@ class ApiException(val code: Int) : IOException(
         400 -> "Kayıt reddedildi, telefonun saatini kontrol et"
         401 -> "API anahtarı geçersiz"
         503 -> "Sunucu ayarları eksik, tarayıcıda /health sayfasına bak"
+        403, 405 -> "Hosting bu isteği engelliyor ($code)"
+        413 -> "Ek dosya sunucu sınırından büyük"
         429 -> "Çok fazla istek, biraz bekle"
         else -> "Sunucu hatası ($code)"
     }
 )
 
+class UnexpectedResponse : IOException("Bu adres uygulamanın sunucusu gibi yanıt vermiyor")
+
 class ApiClient(baseUrl: String, private val key: String) {
     private val base = baseUrl.toHttpUrl()
 
-    fun ping() = send(request("api/ping")) { }
+    /** Exactly 204: a wrong address or a Wi-Fi login page also answers "OK" to anything. */
+    fun ping() = send(request("api/ping")) { if (it.code != 204) throw UnexpectedResponse() }
 
     fun sync(body: SyncRequest): SyncResponse =
         send(request("api/sync").post(json.encodeToString(body).toRequestBody("application/json".toMediaType()))) {
@@ -96,7 +102,11 @@ class ApiClient(baseUrl: String, private val key: String) {
 
     private fun <T> send(request: Request.Builder, read: (Response) -> T): T = http.newCall(request.build()).execute().use {
         if (!it.isSuccessful) throw ApiException(it.code)
-        read(it)
+        try {
+            read(it)
+        } catch (e: SerializationException) {
+            throw UnexpectedResponse()
+        }
     }
 
     private companion object {
@@ -121,7 +131,7 @@ class SyncEngine(
             withContext(Dispatchers.IO) { exchange(ApiClient(settings.serverUrl, settings.apiKey)) }
             settings.setStatus("Son senkron: ${formatWhen(System.currentTimeMillis())}")
         } catch (e: IOException) {
-            settings.setStatus("Senkron olmadı: ${if (e is ApiException) e.message else "sunucuya ulaşılamadı"}")
+            settings.setStatus("Senkron olmadı: ${if (e is ApiException || e is UnexpectedResponse) e.message else "sunucuya ulaşılamadı"}")
             throw e
         } finally {
             reminders.refresh()
@@ -142,13 +152,19 @@ class SyncEngine(
             settings.cursor = response.cursor
         } while (response.hasMore || tasks.isNotEmpty())
 
+        // One file the server refuses must not hold back the ones after it.
+        var refused: ApiException? = null
         for (attachment in dao.toUpload()) {
             val file = files.file(attachment.id)
-            if (file.exists()) {
+            if (file.exists()) try {
                 api.upload(attachment, file)
                 dao.markUploaded(attachment.id)
+            } catch (e: ApiException) {
+                if (e.code >= 500 || e.code == 401 || e.code == 429) throw e
+                refused = e
             }
         }
+        refused?.let { throw it }
     }
 
     private suspend fun applyAttachment(dto: AttachmentDto) {

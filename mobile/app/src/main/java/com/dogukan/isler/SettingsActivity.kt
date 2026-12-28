@@ -141,6 +141,7 @@ class SettingsActivity : BaseActivity() {
             when {
                 address == null -> message = "Adres geçersiz. İnternet adresleri https ile başlamalı; http sadece yerel ağ IP'sinde olur."
                 usedKey.isEmpty() -> message = "API anahtarını gir"
+                usedKey.any { it !in '!'..'~' } -> message = "Anahtarda geçersiz karakter var, yeniden kopyala"
                 else -> scope.launch {
                     busy = true
                     message = "Bağlanıyor…"
@@ -154,7 +155,7 @@ class SettingsActivity : BaseActivity() {
                     } catch (e: ApiException) {
                         message = "Kaydedilmedi: ${e.message}"
                     } catch (e: IOException) {
-                        message = "Kaydedilmedi, sunucuya ulaşılamadı: ${e.message}"
+                        message = if (e is UnexpectedResponse) "Kaydedilmedi: ${e.message}" else "Kaydedilmedi, sunucuya ulaşılamadı: ${e.message}"
                     } finally {
                         busy = false
                     }

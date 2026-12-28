@@ -13,6 +13,13 @@ object TaskRules {
 
     class Invalid(message: String) : Exception(message)
 
+    /** A title and note that fit the limits. Long shared text (a WhatsApp message) moves to the note instead of being lost. */
+    fun fit(title: String, note: String?): Pair<String, String?> {
+        val text = title.trim()
+        if (text.length <= MAX_TITLE) return text to note
+        return text.take(MAX_TITLE - 1).trimEnd() + "…" to listOfNotNull(text, note?.trim()?.ifEmpty { null }).joinToString("\n\n").take(MAX_NOTE)
+    }
+
     fun normalize(task: Task, now: Long): Task {
         val title = task.title.trim()
         val note = task.note?.trim()
