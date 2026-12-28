@@ -17,7 +17,7 @@ Android (Kotlin, Compose, SQLCipher) + .NET 10 API + SQL Server 2025. Arayüz ya
 
 Gerekenler: .NET 10 SDK, JDK 21+, Android SDK 37. Hosting: Windows/IIS, .NET 10, MSSQL.
 
-1. Hosting panelinden boş bir veritabanı ve kullanıcı aç.
+1. Hosting panelinden boş bir veritabanı ve kullanıcı aç. Collation seçilebiliyorsa `Turkish_100_CI_AS`; başkası da çalışır.
 2. PowerShell'de çalıştır, veritabanı bilgilerini gir:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\paket-hazirla.ps1
@@ -65,7 +65,7 @@ API'nin reddettiği ve hata verdiği istekler `dbo.ErrorLog` tablosuna yazılır
 30 günden eski kayıtlar yeni kayıt geldikçe silinir. Veritabanına ulaşılamıyorsa sebep `/health` sayfasında görünür.
 
 ```sql
-SELECT TOP (100) * FROM dbo.ErrorLog ORDER BY Id DESC;
+SELECT TOP (100) TurkeyTime, StatusCode, Method, Path, Message, Exception FROM dbo.ErrorLog ORDER BY Id DESC;
 ```
 
 ## Geliştirme

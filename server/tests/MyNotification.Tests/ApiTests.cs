@@ -37,7 +37,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await ExecuteAsync("master", $"CREATE DATABASE [{_database}]; ALTER DATABASE [{_database}] SET READ_COMMITTED_SNAPSHOT ON;");
+        await ExecuteAsync("master", $"CREATE DATABASE [{_database}] COLLATE {Environment.GetEnvironmentVariable("TEST_COLLATION") ?? "Turkish_100_CI_AS"}; ALTER DATABASE [{_database}] SET READ_COMMITTED_SNAPSHOT ON;");
         Client = CreateClient();
         Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ConfiguredKey);
     }
@@ -200,6 +200,11 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var log = await LogAsync("broken-on-purpose");
         Assert.Contains("BrokenRepository", log);
         Assert.Contains("\"StatusCode\":500", log);
+        using var rows = JsonDocument.Parse(log);
+        var row = rows.RootElement.EnumerateArray().First(r => r.GetProperty("StatusCode").GetInt32() == 500);
+        var turkey = row.GetProperty("AtUtc").GetDateTime().AddHours(3);
+        var shown = DateTime.ParseExact(row.GetProperty("TurkeyTime").GetString()!, "dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange((shown - turkey).TotalSeconds, -1, 1);
         Assert.DoesNotContain("cok-gizli-baslik", log);
     }
 

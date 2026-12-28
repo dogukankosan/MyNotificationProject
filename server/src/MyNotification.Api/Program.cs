@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -5,6 +6,9 @@ using Microsoft.AspNetCore.Http.Features;
 using MyNotification.Api;
 using MyNotification.Business;
 using MyNotification.Data;
+
+// Library messages in Turkish on a foreign server. Only the UI culture: the formatting culture would change how text is compared.
+CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("tr-TR");
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {

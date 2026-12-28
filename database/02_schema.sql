@@ -86,6 +86,12 @@ CREATE TABLE dbo.ErrorLog
     INDEX IX_ErrorLog_AtUtc NONCLUSTERED (AtUtc)
 );
 GO
+-- Turkish date and time for reading, whatever time zone and language the server has.
+IF COL_LENGTH(N'dbo.ErrorLog', N'TurkeyTime') IS NULL
+ALTER TABLE dbo.ErrorLog ADD TurkeyTime AS
+    CONVERT(char(10), CONVERT(datetime2(0), AtUtc AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time'), 104) + ' ' +
+    CONVERT(char(8), CONVERT(datetime2(0), AtUtc AT TIME ZONE 'UTC' AT TIME ZONE 'Turkey Standard Time'), 108);
+GO
 -- Adds a batch and removes entries older than 30 days.
 CREATE OR ALTER PROCEDURE dbo.usp_ErrorLog_Write @Json nvarchar(max)
 AS
